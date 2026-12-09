@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>風船ゲーム</title>
+  <title>AR 風船ずっと叩きゲーム</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <style>
     * {
@@ -518,52 +518,140 @@ function updateMenuUI() {
  * サウンドエフェクト（Web Audio API）
  */
 let audioCtx = null;
-function playSound(type) {
+function initAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+}
+
+function playSound(type, combo = 0) {
   try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
+    initAudio();
     const now = audioCtx.currentTime;
 
     if (type === 'tap') {
-      // 軽快な風船ポンッ音
+      // 連続で叩くと少しずつ音程が上がる軽快な風船ポンッ音
+      const pitchBoost = Math.min(combo * 6, 240);
+      const baseFreq = 260 + pitchBoost + (Math.random() - 0.5) * 30;
+
+      // 低めの弾むボディ音
+      const osc1 = audioCtx.createOscillator();
+      const gain1 = audioCtx.createGain();
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(baseFreq, now);
+      osc1.frequency.exponentialRampToValueAtTime(baseFreq * 1.95, now + 0.11);
+      gain1.gain.setValueAtTime(0.35, now);
+      gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      osc1.connect(gain1);
+      gain1.connect(audioCtx.destination);
+      osc1.start(now);
+      osc1.stop(now + 0.13);
+
+      // コイン獲得のキラッとした高音アタック
+      const osc2 = audioCtx.createOscillator();
+      const gain2 = audioCtx.createGain();
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(980 + pitchBoost * 0.5, now + 0.02);
+      osc2.frequency.exponentialRampToValueAtTime(1480 + pitchBoost * 0.5, now + 0.09);
+      gain2.gain.setValueAtTime(0.14, now + 0.02);
+      gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      osc2.connect(gain2);
+      gain2.connect(audioCtx.destination);
+      osc2.start(now + 0.02);
+      osc2.stop(now + 0.1);
+
+    } else if (type === 'bounce') {
+      // 見えない壁に当たったときのふんわりバウンド音
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(280 + Math.random() * 80, now);
-      osc.frequency.exponentialRampToValueAtTime(560, now + 0.12);
-      gain.gain.setValueAtTime(0.3, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.exponentialRampToValueAtTime(240, now + 0.08);
+      gain.gain.setValueAtTime(0.15, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
       osc.start(now);
-      osc.stop(now + 0.14);
+      osc.stop(now + 0.09);
+
     } else if (type === 'achieve') {
-      // 実績解除チャイム
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(523.25, now);
-      osc.frequency.setValueAtTime(659.25, now + 0.08);
-      osc.frequency.setValueAtTime(783.99, now + 0.16);
-      gain.gain.setValueAtTime(0.25, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+      // 実績解除ファンファーレ（ド・ミ・ソ・高いド）
+      const notes = [523.25, 659.25, 783.99, 1046.50];
+      notes.forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        const t = now + i * 0.07;
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.24, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + 0.25);
+      });
+
+    } else if (type === 'buy') {
+      // 購入・装備音
+      const notes = [880, 1174.66];
+      notes.forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        const t = now + i * 0.06;
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.22, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + 0.18);
+      });
+
+    } else if (type === 'click') {
+      // UIボタンの軽快なクリック音
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(680, now + 0.05);
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
       osc.start(now);
-      osc.stop(now + 0.35);
+      osc.stop(now + 0.06);
+
     } else if (type === 'gameover') {
-      // やわらかい失敗音
+      // やわらかいマイルドな失敗音（ポヨ〜ンと優しく下がる音）
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(300, now);
-      osc.frequency.linearRampToValueAtTime(160, now + 0.4);
-      gain.gain.setValueAtTime(0.25, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.42);
+      osc.frequency.setValueAtTime(310, now);
+      osc.frequency.exponentialRampToValueAtTime(140, now + 0.45);
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
       osc.start(now);
-      osc.stop(now + 0.42);
+      osc.stop(now + 0.48);
+
     } else if (type === 'spawn') {
+      // スキャン完了＆風船出現音
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(400, now);
-      osc.frequency.exponentialRampToValueAtTime(600, now + 0.15);
-      gain.gain.setValueAtTime(0.2, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.16);
+      osc.frequency.setValueAtTime(380, now);
+      osc.frequency.exponentialRampToValueAtTime(640, now + 0.16);
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
       osc.start(now);
-      osc.stop(now + 0.16);
+      osc.stop(now + 0.18);
     }
   } catch (e) {}
 }
@@ -585,10 +673,12 @@ function showToast(text) {
 }
 
 function closeModals() {
+  playSound('click');
   document.querySelectorAll('.modal').forEach(m => m.style.display = 'none');
 }
 
 document.getElementById('achievements-btn').onclick = () => {
+  playSound('click');
   const list = document.getElementById('achievements-list');
   list.innerHTML = '';
   ACHIEVEMENTS.forEach(ach => {
@@ -610,6 +700,7 @@ document.getElementById('achievements-btn').onclick = () => {
 };
 
 document.getElementById('shop-btn').onclick = () => {
+  playSound('click');
   renderShop();
   document.getElementById('shop-modal').style.display = 'flex';
 };
@@ -642,7 +733,7 @@ function renderShop() {
           saveData.unlockedSkins.push(skinId);
           saveData.equippedSkin = skinId;
           writeSave();
-          playSound('achieve');
+          playSound('buy');
           showToast(`「${skin.name}」を購入＆装備しました！`);
           renderShop();
         }
@@ -664,6 +755,7 @@ function renderShop() {
 }
 
 document.getElementById('skins-btn').onclick = () => {
+  playSound('click');
   renderSkins();
   document.getElementById('skins-modal').style.display = 'flex';
 };
@@ -687,6 +779,7 @@ function renderSkins() {
     btn.onclick = () => {
       saveData.equippedSkin = skinId;
       writeSave();
+      playSound('buy');
       renderSkins();
     };
 
@@ -741,8 +834,8 @@ let balloonMesh = null;
 let balloonPos = new THREE.Vector3(0, 0, -0.85);
 let balloonVel = new THREE.Vector3(0, 0, 0);
 const BALLOON_RADIUS = 0.16; // 手頃な風船サイズ（半径16cm）
-const GRAVITY = -1.65;       // ふわふわ落ちる重力加速度
-const MAX_REACH = 1.45;      // 手が届く最大距離（1.45m）
+const GRAVITY = -1.55;       // ふわふわ落ちる重力加速度
+const MAX_REACH = 1.4;       // 手が届く最大距離（1.4m）
 
 // 疑似AR用ジャイロ・タッチ操作
 let deviceYaw = 0, devicePitch = 0;
@@ -779,7 +872,7 @@ function initThree() {
 }
 
 /**
- * スキンに応じた風船3Dメッシュの作成
+ * スキンに応じた風船3Dメッシュの作成（紐なし）
  */
 function createBalloonMesh() {
   if (balloonGroup) {
@@ -842,18 +935,11 @@ function createBalloonMesh() {
   balloonMesh = new THREE.Mesh(geo, mat);
   balloonGroup.add(balloonMesh);
 
-  // 風船の結び目（下の小さな円錐）
+  // 風船の結び目（下の小さな円錐のみ・紐はなし）
   const knotGeo = new THREE.ConeGeometry(0.025, 0.035, 16);
   const knot = new THREE.Mesh(knotGeo, mat);
   knot.position.y = -BALLOON_RADIUS * 1.18 - 0.01;
   balloonGroup.add(knot);
-
-  // 風船のヒモ
-  const stringGeo = new THREE.CylinderGeometry(0.003, 0.003, 0.22, 8);
-  const stringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 });
-  const stringMesh = new THREE.Mesh(stringGeo, stringMat);
-  stringMesh.position.y = -BALLOON_RADIUS * 1.18 - 0.12;
-  balloonGroup.add(stringMesh);
 
   balloonGroup.visible = false;
   scene.add(balloonGroup);
@@ -863,7 +949,9 @@ function createBalloonMesh() {
  * ゲーム開始フロー（WebXR優先、非対応時はカメラ＋ジャイロAR）
  */
 async function startGameSession() {
-  closeModals();
+  initAudio();
+  playSound('click');
+  document.querySelectorAll('.modal').forEach(m => m.style.display = 'none');
   createBalloonMesh();
   score = 0;
   scanProgress = 0;
@@ -1027,25 +1115,34 @@ function handleTapAction(e) {
     // 実績チェック
     checkCountAchievements(score);
 
-    // 画面の向き（カメラの向き）に応じて飛ぶ方向を決定
+    // カメラが向いている3D方向ベクトルを取得し、その方向へしっかり飛ばす
     const camPos = new THREE.Vector3();
     const camDir = new THREE.Vector3();
     camera.getWorldPosition(camPos);
     camera.getWorldDirection(camDir);
 
-    // カメラが向いている水平方向へ少し押し出しつつ、上へポンッと浮かせる
-    const horizontalDir = new THREE.Vector3(camDir.x, 0, camDir.z).normalize();
-    // 向きに応じて左右・奥へ飛ぶ（ただし手の届く距離を超えないよう調整）
-    const distFromPlayer = new THREE.Vector2(balloonPos.x - camPos.x, balloonPos.z - camPos.z).length();
-    const pushStrength = distFromPlayer > MAX_REACH * 0.75 ? 0.15 : 0.65;
+    // 1. まずカメラが向いている方向（前後左右・上下の角度）へ打ち出す
+    const launchSpeed = 1.95;
+    balloonVel.copy(camDir).multiplyScalar(launchSpeed);
 
-    balloonVel.x = horizontalDir.x * pushStrength + (Math.random() - 0.5) * 0.25;
-    balloonVel.z = horizontalDir.z * pushStrength + (Math.random() - 0.5) * 0.25;
-    balloonVel.y = 1.45 + Math.min(0.35, Math.max(0, camDir.y * 0.5)); // 上方向へ浮かぶ
+    // 2. 地面にすぐ落ちないよう最低限の上向き浮力をプラス（上を向いていればさらに高く飛ぶ）
+    balloonVel.y = Math.max(1.15, balloonVel.y + 0.95);
+
+    // 3. すでに遠くの境界（MAX_REACH付近）にいる場合は、奥へ突き抜けすぎないよう水平成分を少し抑える
+    const horizOffset = new THREE.Vector2(balloonPos.x - camPos.x, balloonPos.z - camPos.z);
+    const distFromPlayer = horizOffset.length();
+    if (distFromPlayer > MAX_REACH * 0.75) {
+      const horizDir = horizOffset.normalize();
+      const outwardDot = balloonVel.x * horizDir.x + balloonVel.z * horizDir.y;
+      if (outwardDot > 0) {
+        balloonVel.x -= horizDir.x * outwardDot * 0.65;
+        balloonVel.z -= horizDir.y * outwardDot * 0.65;
+      }
+    }
 
     // 叩いた瞬間のぷるんアニメーション
-    balloonGroup.scale.set(1.25, 0.8, 1.25);
-    playSound('tap');
+    balloonGroup.scale.set(1.28, 0.78, 1.28);
+    playSound('tap', score);
   }
 }
 
@@ -1059,7 +1156,7 @@ function isCrosshairOnBalloon() {
   const projected = balloonPos.clone().project(camera);
   // カメラの後ろにある場合はfalse
   if (projected.z > 1) return false;
-  // NDC座標 (-1〜1) での中心からの距離（少し当たり判定を広めにしてスマホで叩きやすくする）
+  // NDC座標 (-1〜1) での中心からの距離
   const distNDC = Math.hypot(projected.x, projected.y);
   return distNDC < 0.24;
 }
@@ -1109,33 +1206,43 @@ function renderLoop(timestamp, frame) {
 
   // 3. プレイ中の物理演算
   if (gameState === 'playing' && balloonGroup) {
-    // 重力と空気抵抗
+    // 重力と空気抵抗（水平方向はカメラ向きにしっかり飛ぶよう抵抗を控えめに設定）
     balloonVel.y += GRAVITY * dt;
-    balloonVel.x *= Math.pow(0.45, dt);
-    balloonVel.z *= Math.pow(0.45, dt);
+    balloonVel.x *= Math.pow(0.55, dt);
+    balloonVel.z *= Math.pow(0.55, dt);
 
     // 落下速度の上限（風船らしいゆっくりした落下）
     if (balloonVel.y < -0.95) balloonVel.y = -0.95;
 
     balloonPos.addScaledVector(balloonVel, dt);
 
-    // 手が届く範囲（MAX_REACH）を超えないように見えない壁で押し戻す
+    // 手が届く範囲（MAX_REACH）を超えないように見えない壁でふんわり跳ね返す
     const camPos = new THREE.Vector3();
     camera.getWorldPosition(camPos);
     const offsetXZ = new THREE.Vector2(balloonPos.x - camPos.x, balloonPos.z - camPos.z);
     const distXZ = offsetXZ.length();
     if (distXZ > MAX_REACH) {
-      offsetXZ.normalize().multiplyScalar(MAX_REACH);
-      balloonPos.x = camPos.x + offsetXZ.x;
-      balloonPos.z = camPos.z + offsetXZ.y;
-      balloonVel.x *= -0.4;
-      balloonVel.z *= -0.4;
+      const normalXZ = offsetXZ.clone().normalize();
+      balloonPos.x = camPos.x + normalXZ.x * MAX_REACH;
+      balloonPos.z = camPos.z + normalXZ.y * MAX_REACH;
+
+      // 壁に向かって飛んでいた速度成分を反転させてバウンド
+      const vn = balloonVel.x * normalXZ.x + balloonVel.z * normalXZ.y;
+      if (vn > 0) {
+        balloonVel.x -= 1.55 * vn * normalXZ.x;
+        balloonVel.z -= 1.55 * vn * normalXZ.y;
+        playSound('bounce');
+      }
     }
+
     // 高さも手が届く天井（カメラ+0.85m）までに制限
     const maxCeiling = camPos.y + 0.85;
     if (balloonPos.y > maxCeiling) {
       balloonPos.y = maxCeiling;
-      if (balloonVel.y > 0) balloonVel.y *= -0.2;
+      if (balloonVel.y > 0) {
+        balloonVel.y *= -0.35;
+        playSound('bounce');
+      }
     }
 
     balloonGroup.position.copy(balloonPos);
@@ -1183,7 +1290,8 @@ function triggerGameOver() {
 }
 
 function returnToMenu() {
-  closeModals();
+  playSound('click');
+  document.querySelectorAll('.modal').forEach(m => m.style.display = 'none');
   gameState = 'menu';
   if (balloonGroup) balloonGroup.visible = false;
   document.getElementById('hud').style.display = 'none';
@@ -1205,7 +1313,8 @@ function returnToMenu() {
 // ボタンイベント登録
 document.getElementById('start-btn').onclick = startGameSession;
 document.getElementById('retry-btn').onclick = () => {
-  closeModals();
+  playSound('click');
+  document.querySelectorAll('.modal').forEach(m => m.style.display = 'none');
   if (xrSession) {
     // WebXRセッション維持したまま再スタート
     score = 0;
